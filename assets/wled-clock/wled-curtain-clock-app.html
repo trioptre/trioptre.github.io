@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WLED Curtain Clock — 18×18</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d0d0d;
+      --surface:   #1a1a1a;
+      --border:    #2e2e2e;
+      --text:      #e0e0e0;
+      --muted:     #888;
+      --accent:    #ff8c00;
+      --green:     #4caf50;
+      --red:       #f44336;
+      --yellow:    #ffc107;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px;
+      gap: 20px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--accent);
+      text-align: center;
+      letter-spacing: 0.03em;
+    }
+    h1 span { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    /* ── Connection row ── */
+    .connect-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .connect-row label { color: var(--muted); white-space: nowrap; }
+    .connect-row input[type="text"] {
+      flex: 1;
+      min-width: 130px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+    .connect-row input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: opacity 0.15s;
+    }
+    button:hover  { opacity: 0.85; }
+    button.danger { background: var(--red); color: #fff; }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+    .dot.connected    { background: var(--green);  box-shadow: 0 0 6px var(--green); }
+    .dot.connecting   { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+    .dot.error        { background: var(--red);    box-shadow: 0 0 6px var(--red); }
+
+    /* ── Preview canvas ── */
+    .preview-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas {
+      display: block;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      image-rendering: pixelated;
+    }
+    .time-label {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.1em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Options grid ── */
+    .options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 20px;
+    }
+    .option-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .option-item label {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .option-item input[type="color"] {
+      width: 44px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: none;
+      cursor: pointer;
+      padding: 2px;
+    }
+    .option-item input[type="range"] {
+      accent-color: var(--accent);
+      width: 100%;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    /* Toggle switch */
+    .switch { position: relative; display: inline-block; width: 36px; height: 20px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0;
+      background: var(--border);
+      border-radius: 20px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .slider::before {
+      content: '';
+      position: absolute;
+      width: 14px; height: 14px;
+      left: 3px; top: 3px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    .switch input:checked + .slider              { background: var(--accent); }
+    .switch input:checked + .slider::before      { transform: translateX(16px); }
+
+    .note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+      padding: 10px 14px;
+      background: #111;
+      border-left: 3px solid var(--accent);
+      border-radius: 0 6px 6px 0;
+    }
+    .note a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>WLED Curtain Clock <span>18×18 matrix</span></h1>
+
+  <!-- Connection -->
+  <div class="card">
+    <div class="connect-row">
+      <label for="wled-ip">WLED IP</label>
+      <input type="text" id="wled-ip" placeholder="192.168.1.100" value="">
+      <button id="connect-btn">Connect</button>
+    </div>
+    <div class="status-row">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Not connected</span>
+    </div>
+  </div>
+
+  <!-- Preview -->
+  <div class="card preview-wrap">
+    <canvas id="preview" width="360" height="360"></canvas>
+    <div class="time-label" id="time-label">--:--</div>
+  </div>
+
+  <!-- Options -->
+  <div class="card options">
+    <div class="option-item">
+      <label>Digit colour</label>
+      <input type="color" id="digit-color" value="#ff8c00">
+    </div>
+    <div class="option-item">
+      <label>Colon colour</label>
+      <input type="color" id="colon-color" value="#ff4500">
+    </div>
+    <div class="option-item">
+      <label>Brightness</label>
+      <input type="range" id="brightness" min="1" max="255" value="128">
+    </div>
+    <div class="option-item">
+      <label>&nbsp;</label>
+      <div class="toggle-row">
+        <label class="switch">
+          <input type="checkbox" id="use12h">
+          <span class="slider"></span>
+        </label>
+        <span>12-hour</span>
+      </div>
+    </div>
+    <div class="option-item">
+      <label>Blink colon</label>
+      <div class="toggle-row">
+        <label class="switch">
+          <input type="checkbox" id="blink-colon" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+    <div class="option-item">
+      <label>Serpentine wiring</label>
+      <div class="toggle-row">
+        <label class="switch">
+          <input type="checkbox" id="serpentine" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card note">
+    <strong>Open this file locally</strong> (not via https://) so your browser
+    can reach WLED over HTTP.<br>
+    WLED must have NTP time synced. Set WLED effect to
+    <strong>Solid → black</strong> for the cleanest display.
+  </div>
+
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────
+const W = 18, H = 18;
+const CELL = 360 / W;   // canvas cell size in px
+
+// 3×5 pixel font for 0–9.  Each uint8 = 3-bit row, MSB = left pixel.
+const FONT = [
+  [0b111, 0b101, 0b101, 0b101, 0b111], // 0
+  [0b010, 0b110, 0b010, 0b010, 0b111], // 1
+  [0b111, 0b001, 0b111, 0b100, 0b111], // 2
+  [0b111, 0b001, 0b111, 0b001, 0b111], // 3
+  [0b101, 0b101, 0b111, 0b001, 0b001], // 4
+  [0b111, 0b100, 0b111, 0b001, 0b111], // 5
+  [0b111, 0b100, 0b111, 0b101, 0b111], // 6
+  [0b111, 0b001, 0b001, 0b001, 0b001], // 7
+  [0b111, 0b101, 0b111, 0b101, 0b111], // 8
+  [0b111, 0b101, 0b111, 0b001, 0b111], // 9
+];
+
+// ── State ──────────────────────────────────────────────────────────────────
+let connected   = false;
+let wledIP      = '';
+let colonOn     = true;
+let lastSec     = -1;
+// Visual pixel grid (indexed y*W+x, colours as 0xRRGGBB integers)
+const pixels = new Int32Array(W * H);
+
+// ── Colour helpers ─────────────────────────────────────────────────────────
+function cssToInt(css) {
+  // "#rrggbb" → 0xRRGGBB
+  return parseInt(css.slice(1), 16);
+}
+function intToHex6(n) {
+  return (n >>> 0).toString(16).padStart(6, '0').toUpperCase();
+}
+function intToRGB(n) {
+  return { r: (n >> 16) & 0xff, g: (n >> 8) & 0xff, b: n & 0xff };
+}
+
+// ── LED grid helpers ───────────────────────────────────────────────────────
+/** Physical LED index from visual (x, y), respecting serpentine wiring. */
+function physIdx(x, y) {
+  const serp = document.getElementById('serpentine').checked;
+  return serp && (y & 1) ? y * W + (W - 1 - x) : y * W + x;
+}
+
+function setPixel(x, y, color) {
+  if (x >= 0 && x < W && y >= 0 && y < H)
+    pixels[y * W + x] = color;
+}
+
+// ── Font rendering ─────────────────────────────────────────────────────────
+function drawDigit(d, startX, startY, color) {
+  for (let row = 0; row < 5; row++) {
+    const mask = FONT[d][row];
+    for (let col = 0; col < 3; col++) {
+      setPixel(startX + col, startY + row, (mask >> (2 - col)) & 1 ? color : 0);
+    }
+  }
+}
+
+function drawColon(x, startY, visible, color) {
+  setPixel(x, startY + 0, 0);
+  setPixel(x, startY + 1, visible ? color : 0);
+  setPixel(x, startY + 2, 0);
+  setPixel(x, startY + 3, visible ? color : 0);
+  setPixel(x, startY + 4, 0);
+}
+
+// ── Time rendering ─────────────────────────────────────────────────────────
+function renderTime() {
+  const now  = new Date();
+  let   h    = now.getHours();
+  const m    = now.getMinutes();
+  const s    = now.getSeconds();
+
+  if (document.getElementById('use12h').checked) {
+    h = h % 12 || 12;
+  }
+
+  const blinkColon = document.getElementById('blink-colon').checked;
+  if (s !== lastSec) {
+    lastSec = s;
+    colonOn = blinkColon ? (s % 2 === 0) : true;
+  }
+
+  const dCol = cssToInt(document.getElementById('digit-color').value);
+  const cCol = cssToInt(document.getElementById('colon-color').value);
+
+  // Update time label
+  document.getElementById('time-label').textContent =
+    String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+
+  // Clear
+  pixels.fill(0);
+
+  // Draw — layout: H0@x=0, H1@x=4, colon@x=8, M0@x=10, M1@x=14, Y=6
+  const Y = 6;
+  drawDigit(Math.floor(h / 10), 0,  Y, dCol);
+  drawDigit(h % 10,             4,  Y, dCol);
+  drawColon(                    8,  Y, colonOn, cCol);
+  drawDigit(Math.floor(m / 10), 10, Y, dCol);
+  drawDigit(m % 10,             14, Y, dCol);
+}
+
+// ── Canvas preview ─────────────────────────────────────────────────────────
+function drawPreview() {
+  const canvas = document.getElementById('preview');
+  const ctx    = canvas.getContext('2d');
+  const r      = CELL * 0.38;   // LED dot radius
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const color = pixels[y * W + x];
+      const cx    = (x + 0.5) * CELL;
+      const cy    = (y + 0.5) * CELL;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+
+      if (color === 0) {
+        ctx.fillStyle = '#1c1c1c';
+        ctx.fill();
+      } else {
+        const { r: R, g: G, b: B } = intToRGB(color);
+        ctx.fillStyle = `rgb(${R},${G},${B})`;
+        ctx.shadowColor = `rgb(${R},${G},${B})`;
+        ctx.shadowBlur  = 10;
+        ctx.fill();
+        ctx.shadowBlur  = 0;
+      }
+    }
+  }
+}
+
+// ── WLED JSON API ──────────────────────────────────────────────────────────
+function buildPayload() {
+  const bri = parseInt(document.getElementById('brightness').value, 10);
+
+  // "i" array: first element clears the whole segment to black,
+  // then we add [physicalIndex, "RRGGBB"] for each lit pixel.
+  const i = [0, W * H, '000000'];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const color = pixels[y * W + x];
+      if (color !== 0) {
+        i.push(physIdx(x, y), intToHex6(color));
+      }
+    }
+  }
+
+  return { on: true, bri, seg: [{ id: 0, fx: 0, i }] };
+}
+
+async function sendToWLED() {
+  if (!connected) return;
+  try {
+    const res = await fetch(`http://${wledIP}/json/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildPayload()),
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    setStatus('connected', 'Connected to ' + wledIP);
+  } catch (e) {
+    setStatus('error', 'Error: ' + e.message);
+  }
+}
+
+// ── Status UI ──────────────────────────────────────────────────────────────
+function setStatus(state, text) {
+  const dot  = document.getElementById('status-dot');
+  const span = document.getElementById('status-text');
+  dot.className  = 'dot ' + state;
+  span.textContent = text;
+}
+
+// ── Main loop ──────────────────────────────────────────────────────────────
+function tick() {
+  renderTime();
+  drawPreview();
+  if (connected) sendToWLED();
+}
+
+// ── Event handlers ─────────────────────────────────────────────────────────
+document.getElementById('connect-btn').addEventListener('click', () => {
+  if (connected) {
+    connected = false;
+    setStatus('', 'Not connected');
+    document.getElementById('connect-btn').textContent = 'Connect';
+    document.getElementById('connect-btn').classList.remove('danger');
+  } else {
+    const ip = document.getElementById('wled-ip').value.trim();
+    if (!ip) { alert('Enter the WLED IP address first.'); return; }
+    wledIP    = ip;
+    connected = true;
+    setStatus('connecting', 'Connecting…');
+    document.getElementById('connect-btn').textContent = 'Disconnect';
+    document.getElementById('connect-btn').classList.add('danger');
+    sendToWLED();
+  }
+});
+
+// Reload preview immediately on any option change
+['digit-color', 'colon-color', 'use12h', 'blink-colon', 'serpentine', 'brightness']
+  .forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+      renderTime();
+      drawPreview();
+    });
+  });
+
+// ── Boot ────────────────────────────────────────────────────────────────────
+tick();
+setInterval(tick, 500);   // update every 500 ms for smooth colon blink
+</script>
+</body>
+</html>
